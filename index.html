@@ -150,6 +150,33 @@
     .pitch-panel .tuning { width:100%; margin:0; }
   }
 
+
+  /* Compact About control and responsive, accessible modal. */
+  #openAbout {
+    flex:0 0 auto; width:38px; padding:0;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:650; color:var(--muted);
+  }
+  #panel-about {
+    width:min(390px, calc(100% - 24px));
+    max-height:calc(100% - 24px);
+    max-height:calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+    padding:0; border:1px solid #405269; border-radius:14px;
+    background:var(--panel); color:var(--text); overflow:auto;
+    box-shadow:0 18px 70px #0008;
+  }
+  #panel-about::backdrop { background:#060d18b8; }
+  .about-body { padding:24px 20px 20px; text-align:center; }
+  .about-icon { display:block; width:76px; height:76px; border-radius:18px; margin:0 auto 14px; }
+  .about-name { margin:0; font-size:22px; font-weight:650; letter-spacing:-.025em; }
+  .about-version { color:var(--muted); font-size:12px; margin-top:3px; }
+  .about-description { font-size:14px; line-height:1.55; margin:14px 0; }
+  .about-details { color:var(--muted); border-top:1px solid var(--border); padding-top:12px; font-size:12px; line-height:1.55; }
+  .about-details p { margin:0 0 8px; }
+  .about-copyright { margin:16px 0 0; font-weight:600; font-size:14px; }
+  @media(max-width:600px) { #openAbout { width:40px; } }
+  @media(max-width:345px) { #openAbout { width:34px; font-size:18px; } }
+
 </style>
 <meta name="theme-color" content="#0c1420">
 <meta name="mobile-web-app-capable" content="yes">
@@ -168,6 +195,7 @@
       <button id="stop" disabled aria-label="Stop microphone">Stop</button>
       <button id="togglePitch" aria-expanded="false" aria-controls="currentPitch"><span>Current pitch</span><span class="chevron" aria-hidden="true"></span></button>
       <button id="openSettings" aria-haspopup="dialog" aria-controls="panel-settings"><span class="gear" aria-hidden="true">&#9881;</span> Settings</button>
+      <button id="openAbout" type="button" aria-label="About Sargam Pitch Detector" title="About" aria-haspopup="dialog" aria-controls="panel-about">?</button>
     </div>
     <div class="toolbar-meta">
       <div id="status" class="status" role="status"><span class="dot"></span><span id="statusText">Microphone off</span></div>
@@ -229,6 +257,21 @@
         <p id="graphLegend" class="muted"></p>
       </div>
       <p class="settings-note">Audio is processed locally in your browser and is not recorded or uploaded. Pitch detection works best with one voice or instrument at a time.</p>
+    </div>
+  </dialog>
+  <dialog id="panel-about" aria-labelledby="aboutTitle">
+    <div class="settings-head"><h2 id="aboutTitle">About</h2><button id="closeAbout" type="button" autofocus>Done</button></div>
+    <div class="about-body">
+      <img class="about-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAX4klEQVR42u2dW5Bcx3nfv68v55w5Z+57B0AASwILmqJgiKAMi6SdWFWUTceSXElEOVJRclWqXE6UPCh5y0OqUqk8pCpvifOQK1mxrHKcUJJdcclmRFkESYkmQsm8CDfhyl3sfXd2Zs69u788nF3wBoAQd2ZnFuh/FQsgsNU16P7Nd+n++mssjx4EK6uPKmanwMoCZGUBsrIAWVmArKwsQFYWICsLkJUFyMrKAmRlAbKyAFlZgKysLEBWFiArC5CVBcjKygJkZQGysgBZWYCsLEBWVhYgq52WGOLPhoB2gQAAgDb/swDdGhgEACACICIqfrXwbH2VEBAR8V2zZAF61/SQMWQ0ECAi40I4knMhHNcyBIha5TrPtcq1VqQ1ACBjmzANen7EYKcGiIzRQCQcx/UC1y97fiAcl3Ox+VWz2vJixiiVZWkSJmE3jcM8S4GIcY6INDiMcIB3443RiMzzy+X6iF+pcS61VirPsjRReWaM1iq35AABE4IxLqQjHddxPcYFGR2HnW5rJe62jdaM80FZIzEQw1PY4aDaqI1Men5ZaxWHnSTq5nlGWhPQZkBkjVAhlQEBASEgMiak45Z8v1wNqoezJG6vLnQ31oxWjIudZ2gAFsho7ZaCxsRev1LP06TbXk/jUGtVzM5mVAQ2fL5RsFjkY0RExBhzvFK52nBLQRqH64uzUWeDcb7Ds7eDACGSMUBUG51sjO/VRnfWl+OwW8yFheYjwETGAILr+ZXGqOOW2quLa4tzxmjG+Y6ZIu749R1zW1zI8X331kYmu+311spCliaMMUS7mfmRJxURUeVZEQlVm+N+pZbFXZVnW7b8zgAIkbQWjjt18IhT8teXrnXb64iAyC0EPcEIENMkSuPIr1SrzfE0DvMkRs7vCIAQjdbScaemjzDGVudn0zRmrHDVVj2cZq5VHnU7rleqjU6mUXdnGOozQIi0RY8xZnVhTmvFmDU8/TJFRJREHS5kY2xPGnfzNOm3L+svQETEhZw6eIQhW12YM0bZiKf/DEESha5Xqo5MJN22ytK+MtTn5SQa3XOAS7myOFtsG9o13onIGnBt6ZrO87F904wLILMLAUI0WtVGJ/1as7W8oPIc7a7gDub4RLS+siActzl5jzGmf1uyfQIIqdgtHN/Tba3GUZcxa3t22g7lWbqxulRpjAbVplGqTwz1aV0JABoT+4wx3Y01S89AxBiLuu00DpsT+7iQYMwuAQjRaO1X6n6l3l5fNlrbtRyg2uvL0nWrzbE+ObI+AETEGKuNTuZpkkRdtOZnoI4sS9Oo26k0x4V0+hFNs55/ZDLa9cueX+62142xx1uDZyhsrwsp/WrDaN1zI9R780AA5fqI1iqNQ8Zs5jUM0XSSJnGlPoKs94esPQaIjBHS8Sv1OOxore15xTCICKLOhlPy3VJgjOntovQWICQixwsYF0kU2n2fIYqEkpiIvKACRL39UvcUIAQgKgVlo5XKUrvvPDwAaaXyNPX8MmKPb3T0dI2JkKFTKhcVzXblhgchApNlieOWuJBDDRBjQkonS5Oirtku3ZBEQQio0oQLwYVDQwsQEQkhORcqz9CWqA6ZG1MqB0TpuETUw2S+x2EKEwIYDnb3eeta6xAOZQY4LUVQwYUc1jQekYiEdABA63xQN3KIjOv5jlfa/moRGcf1vFLQi6FISKcUVAZ1AxARjdZGa+G4vfUMd1iihETklXzXKxFtNwgjIsf1PD/Y/lBAJB2nFFTvvJvad2CmbV2YBcjKAmRlAbKysgBZ9VfCTsEuyzMZ28wIiWgIyq0sQLuIHUDEvBMXiSEyJsvuwBmyAA0/N4gMAYC0yaN03+MPHvzsQ2TMxWdPzb94VvgD7gJoARpmboAMmFzpJAcA5OzoP/3M0a8/QVoDwfTnj7/6r549899fcGo+aWMBstqMbIAxIDJJTsqgYP5UvfngvrGHp8cfvrc+M5m1IjKGiLgrH/za43PP/zRa3OBSDOqQZCi6tBqjS0FlYt8B2vbdJQTM8xwQRsamaHuHPgiodE6a6s2x7Q+ltdZaHzj8sVsNRYAMdaqAYzBdrzwwXnlwonp4rDReK/5cJRkiImcIoFPlNYL6zFT3ygp3JNzFAFFxjXJlfnbbs4BE2vMrBKYVhYh8OweHRMbxfM5Fa3Vh20ORcF3H8TZWF291xZuhTlV5T+OX/u0XyveNoMPBkE5VthEVGBadEgERCBjHPMq6s2tMigGGQUPhwhDRqLy7sb7tEjQ0WnHhGDKdjXXGxXZW3WhdQRTS3f5QpE2pXGGMdzfWkbNbTIRJ1Yl//8Xqg5PZWgjxe/6KSS48iZzpVAGRU/ff+A/PrZ+eszHQ1gTx7X+YrYbugEwIhttadUBEZIg9GIrQFK3BmRA3KRUnFCxrxQf/zi/ueWQmXe2i4EVRJ/ckd4TJdbzSufaDM923Vyd++RAiXvr2qfPf/KEMPDKDPKMdqiC6F3b4ujEnAqRtjdnHoW5opYi7Yuarv2KUBsaKeIiI1t6cXTp1cfFHF1pn56P5llHaqXhEoMJUVryBF37aLGw47C9nWSs68NlPjB+/N2tHhZszxpz82jOLr1zQaY6ccVfKsguIpA0iOHWftBl42bA9CxsKGWWcuv/xrz1ucoUMSRunWrr63ddnn39L+I7bCJxKiUlOhq6HOwOMeyxAQ2d+8k588LMPNX5hj4ozAETB0lZ09umTTtkDAtKmaLE9hB/eAjRwfMAo7db8maceUUkOW+bn/B+9vPbmLPedwcbIFqBdYX6SQ1880ZiZ0nGGiMzh0cLG+W/+UAQO6WGvobYADXbvAk2qgr3N+//h31ZxhoyR0rJSuvi/Xu1cXuauHP4ifAvQYKef5WF66MkTwVRDJwqAmCvDubVz33xZBC7thu5KFqBB2h+d5cFU/dCTJ/IwQY5kSAbu6f/6g+6VFe46u+IOkAVocPwwVFF6/+/+arC3YTIFANyTGxeWLn7rlKyWaJf0lrQADYweneaNmalDX/pU1omRM9JGBu75P3o5WekwuWteg7AADSBvR84AMFkNZ556zK35lBsiEoG78jdXL/zJK06lNCSbhBag4Uu6OCNN6XpocnXkqUcP/NaxvJMgZ2CIO+L0f/mrtBWhYLuor4k9C+ulV7r5y7eIDE2u0rWuP9k49MUT058/PvLxe/IoLa48i5Kz/JOrbz/3xmBrMyxAg/BHiIBIyuRhStowwd9XXYqAhgyHtDYzcezv/9b0Zx+qHhrXqcraMXJGhoDAqftnnzmpwsyp+8O/eWgB6hE3AEYZlaRGGbfujxy9Z/pzx2uHJ0ym31cZRwRc8Pr9e0oTVRWl6VoIBXaGZOAS0al//e23n3tDVrzdZX4sQD+niIAxRDC51qkGAKfpjx0/uPfXHpj81OHKgRFeckjf5EUBIp3k6Vr3+t+KQBLB2k/nzj5z8md//CO3EezGKbFF9bca6j1F9UXFe5IbbdyxIDjUrD+8t3Z0KtjT4I7QSa5TpdMI4AYVXgTvQIWcybJrMr1x6trK8xeXXr6ok3zmxCdJ397GMxHjYnVpvr22zMXALmMMFUC7pKieowqT8U/ed+yfPO5OlZ0Rf/OmRJTl3bTAAwW76RYOAUrGpUhb0YU/eeXyd37cfmMBDIiyg4xR93a/ObT5AkaCjBHZq81b6e2QF9VzIU2unJp/9F8+Ub5nRHXTvJsCbfar5JLzkmSCZ+04vLZ+w2VngkfXNhZeOXf1u6+3zswjR+47AJC0o58fbSgqrK0Le2+eO7RF9ZxzKfJOcuQfP1o7OB4vtZkjEAGlEJ4Ehul6uPL61bnvn1784flovnUDFo0plcuCnOXLV0TgOnUfCIqz0o/ymlGvm4XfMUH0kBbVI6JO82Bv894vnMg6CZOCiLgUWSdeeOnc7PM/XXr1Yvj2qkpy7gombzClZIziuVP13WaAgNtNtYYpzbdZ2G2IYd5JHvi9T5f3NYs0Sgbu4is/e+nr30jWQ5Mp4UnmSrfkwM16KiIiRyAibeDOekDNAvThjsykqryveejJE3k3QYYFIT/9T9+PFlreSIWIwBAR3WoDkO7Yruv2LOzD+OGYh+l9XzgR7GuaTJEhWfHmXzw7/9J5t1k2SpM2RHdvT35rgT7E/OhEBXsbhfkBhkAAxpx5+gUwxk6PtUAfxg9DFaUzX34k2Nc0qQIiWfbmXzw3/+K53XjsYAHaYeuDKs4b9+858tRjeTu+3hThzNMne/teiQXojk2+dJLf+zu/5NR9ozQZ41RKs997c/7Fs07Zmh8L0Ic5L5OoYLo5+enDKsyQMeRMJfmbf/B/0doeC9Bthc+pmn7yuKx5pAwZIyve1b94ffX1q7vlwo3NwgYHj2A6UY0jU9OfeyjrxMAQAVWUnnvmJBMcyNJjLdDN0OEMGeo4T5bbM195zG0EpAwYklXv7b94Y+Un1vxYC3SThAsYkjLZRoScNX5hzy/+8yemP3c8a8fFYacKs7PPvMikNT93H0Bbte5wi9MEnSoVpW6jvP/Xj07/3YenHp2RZS9rxwBA2jh1/9J3Ti3/5Ipb923ydVcAtNkLlzHSWsWZThVyxvgHK7AQEYiosn/0ns88ePDzxxtHpgAgD9N0PUSGpIm5QmfqzH87yR1rfu50gJAhAgKCTvK0FXImZMVr3L9n7Pj06CcOuPXgZiWzjQf2+pN1HWeF1QHEosuTU/eSte7LX//G+pk5UXJs9HNHA4SowtyojMqmMj02+mvTE8fva3xsb+XAqFMtkSEydLOKRx1n75S7I3JPoOTxfGvuu6cvf+u1t194y6uXSWu7+zycAPWgqB4RdZLXHpqqfmKqcmiscu+orJYQQGdKp3m6Hm7+3I0v/b2TgsnAJW3Ci2urP7i88uKljctLKPnMww+b7YU+t9up/nZki+o/OCXbLKpHzrJ2PPPUo0f/xRM6y0kbnaqsFb7vZ27RsYA5ggmWroZX/vwnl771/1p/c83Einm8VK0yMIuzV9jOdKq/naFsUf0N7cc2iuqRjOGu3P/ksbybqChDzorFRobMEdyVyDDvJNF8a+sBb3r3giBn7QuLy69dnn3urdb5BUDgJYkcdaiY4EK63R3rVH/bENmi+htA9JGK6okJnqx1j3z5sdr0ZLrWLbZqhO8xR6gojRY2WmeuLfzoZys/vhLOrd3sxla2EetU8ZJ0aiUgICIgYJzvYKf6n88j2qL6m5nnn3sqdaa80crhL31KxWlRd8wkX3r14uzzb629MbtxYTFd6xpluCOYc9N/rPAdEbjwri7MheN55zf971Tf13myWdjN8naWbYSHf+eXa/dNpOshIrKS7J5befkffaO9uiJcl7tClr2iacYtIgYyd27RsgXoFubH5Lo0Wjn85UdUnAFDIkAGF7/5KhB6oxU0SGQsHH3VLj5MLTosT//28dp9EzrOgUCW3aVTl+a+95ZT8YoCeEuOBeimMpkujVcPf/lRFWfIEIiQsbPPnNSJKl6ptbIA3dL8dJP9v3G0dmhCJzkByLK3fOrS7PfekhXPaGt5LEAftrMiy+69f++TOsmvH0GcefoFneTI0AY9FqAPMT9ZJ7nnM0fHPnFARSkAiJJcPz0394PTsuLZI08L0G2YH9858tXHdK6LFJ278sL/fEV1U+TMFl1YgD48+dr/60dHjx1QYQoIvOSsn7l26U9fk/a2jQXoNuwPicCd+eqvmML8GBKePPeHL6fr4S5q8G4BGoTtYcgcES+173n8wbFj+1WYIoIoOetn5y//2Wuy4hlrfnZcYkjIuF6rdUMfVPyAilKd6dFjBx74/U/rVBVtcrknz/3hS+l66DYCstn7XQgQMlRxZrKi3o9k2fvgNqCKc52p5sf2HfnKowd+8xiTXCU5AHBPrp+dv/ynr229L2H3D+8ygJBhHqbNB/Ye/tIjbjO49lenL337NRVlxZPpRYEzGarfP3XkK48d+M1jTrWUtWOdKWRoMuVOVF/7N99J10O3GZCy/usuAwg5y9vxnr91/6/+x98VvkuG7vnMx+/7wol0rYvvvgCKOHJ0vzcSZBtxcVkCDKFk/p7G2f/x0oVnTznVkqXnbgSItBGBe/SfPcEckax0kSMANB/cxzjbrBy87sKiLF0LoXBtnMmKTJY6Z54++eYfPEebd3PsUt5lABWtTysHxir7R1WUMskLYlSY0vtuTxT/Q8AEl2U3XQ7n//z8/P8507mysn/mAUR893WLPnaq395Qtqi+57s5hJInq51ktRvsqas4R45giDnig7vJTHDmiGihdebpF648++N0vstLgnuSFt9XpdrPTvW2qH7YXBgTPFntnv7P3//Uv/sHxcNHwpPRfCvrJsg2C+OBgHHWeXt1+bXLF5891bm0xH2HOZySBKIP3vPqV6d6W1Q/pDGQrJYu/O+/zsNk5qnHnGpp4aVzZ54+mXUSxnGLH0DE4rqFCBy3WS566iIy4Df0FX3oVG+L6od3H4hIeM7lP/vx23/5JnNE3om5K5lgKnuvrXKE60l6T9E73WzAd37T40p4W1Q/hAABEJFT88kQGHJq/qaBYR/4IbvLbLOwW/iywjK/Y2AsLbtEtkOZlQXIygJkZQGyskH0HaFiH6hnQ/Vqv66HQ93RAOHA6cmzlIC2v1qIqPKcqAdDAaJRKkuTwfc46/UH6B1ARIioVQ4AnAuVZYOYLEJkUdgBAES2zc0ARJbEYY+GwjxNsjQZlBEiIi4EMqaztLdf8h5bIK1yIGCMD9YIDeFQMGgHxhhDRPW+Pf6hCqILC2S04tIhIFtgOkQi4lwCgcqyorXxUGZhiFqrPM+k476/k5zVQAMfAhKOa7RSedZbU9hjgMiYLAkdx2XMbhAMkf1BQMf1sizVOofhBQgAAJKwy4QQ0iGydcpD4r6IceG4Xhp1yNAQA0SEjKVxSMa4JZ8IbBg0JAhJ10POk7ADva4f77EFQmQqS+Ow45erjDEbBg2HBQK/XFVJksTdni9Kr10YAgF1WytCOo5XMvZt7CHwX1JKzw86G6tGqZ5vzrGef17GeNztZElcrjbs2xKDz7+I/EqdjIna68h6/+BQH3IlRKNVe3XJLQWu55M1QoM0P0ZIGVTrndZqlmw+njf0ABExzrsbq2kcVhqj9o3jwRJUqY0Yrduri8j60nqrP7s1iMaYtcVZxy35lbox2qZjA4DHGLcU+JVaa/lanibYn5057vj1viDEWJ7GnIvayHgaR1rn1hTtsO1hXIxM7E2jcHXhav9OJ1kf/wGMrS3OpXHUGJtEHIprlHcRP0D1kXEAXLl2pa/mv68HDkhGr8xdYpw3x/cggGVoZ2SMqTXHvaCycu1ynsbYz2Olfrmw645M5VkahbWRSS5lEoUIYB+O7Dc9lVqzWh9Zmbvcba0wIfp6jbW/AG0GQ0mcxt3G2JTr+XHU3byYbNX7qIGAqD4yXq2PLF+73F5bZEL2+xJ03wECAOQ8T+I0DmsjE15QzpJYq8wy1HPDw7lojE8G5dry3A7Rs0MAbTKUxkm3E1TrlfqI0TrPEhh8md4dICQiIvJK/sjEXi7k0uzF7sYK43JnDiJ3CCAAQMbzLA03VrlwaiPjjltSeaZUvoWRJemj+CwiLaSsNcdrI+NpFC5ePZ+EHSbEjh1jY3n04A5+W5CMITJBtdmc2CcdNwrbYbuVZ2lx+WGLJJus3XQGAQiAyBABSOn4lVpQqRtjWsvX2mtLRdC5k81fdhagLYyMVpyLSnO82hwXUmZJHHY2siTSWm01Z0Xr4N4THW8FyQjIOJduyS9XPT8gQ93WysbqYp7GH+nV4t0IUJHJkzFaC+n61Ua5PuKWfCDKsrS4/qJVbow2Wlt6ADbfjxZCSsd1vJJ0XMZ4nibdjdVuey1PEmRshw3PoAHapAiNMWQMMuaWAi+oeH7Z8Uqci6JwzhgL0OZWSGGMjVZ5miRRNwk7SdQ1Wg8QncED9C5rREVsBMg4F0I6wnGFlEK6lh5A0Hmm8lzlqcoyrXIiA4iMcUQc+Ob+EAD0XpKK1IKg6IZro+nrsTMg4uYF+8265qGYnGFqrlB8mRDxDu1D0Jv5ARiqF/XEsE+W1ZAH+HYKrCxAVhYgKwuQlQXIysoCZGUBsrIAWVmArKwsQFYWICsLkJUFyMrKAmRlAbKyAFlZgKysLEBWFiArC5CVBcjKAmRlZQGy2mn9f0XDGjn2/o9AAAAAAElFTkSuQmCC" width="76" height="76" alt="">
+      <h3 class="about-name">Sargam Pitch Detector</h3>
+      <p class="about-version">Build 5</p>
+      <p class="about-description">A real-time singing practice tool for Hindustani and Western music, with a customizable Sa, live tuning and a three-octave pitch history.</p>
+      <div class="about-details">
+        <p>Pitch detection: YIN algorithm (de Cheveign&eacute; and Kawahara, 2002).</p>
+        <p>Microphone audio is processed on your device, never recorded or uploaded.</p>
+        <p>Works offline after the app has been cached.</p>
+      </div>
+      <p class="about-copyright">&copy; 2026 Shrikant Joshi</p>
     </div>
   </dialog>
 </main>
@@ -669,6 +712,10 @@ const settingsPanel = $('panel-settings');
 $('openSettings').addEventListener('click',()=>settingsPanel.showModal());
 $('closeSettings').addEventListener('click',()=>settingsPanel.close());
 settingsPanel.addEventListener('close',()=>$('openSettings').focus());
+const aboutPanel = $('panel-about');
+$('openAbout').addEventListener('click',()=>aboutPanel.showModal());
+$('closeAbout').addEventListener('click',()=>aboutPanel.close());
+aboutPanel.addEventListener('close',()=>$('openAbout').focus());
 // Populate all 12 possible tonic pitch classes. No external dependencies.
 for (const [index, name] of NOTE_NAMES.entries()) {
   const option = document.createElement('option');
