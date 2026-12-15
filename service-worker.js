@@ -1,7 +1,7 @@
 // Sargam Pitch Detector: local/offline app shell.
 // Increase CACHE_VERSION whenever the deployed app changes.
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `sargam-pitch:${SCOPE}:`;
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
