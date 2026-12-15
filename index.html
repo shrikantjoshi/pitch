@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Pitch Detector</title>
+<style>
+  :root { color-scheme: dark; --bg:#0c1420; --panel:#131f2e; --border:#293a4e; --text:#eef4fb; --muted:#a2b3c6; --green:#65e5ad; --amber:#f9cf79; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:18px 24px 18px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:14px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:clamp(24px,4vw,32px); font-weight:650; letter-spacing:-.035em; }
+  h2 { margin:0; font-size:17px; font-weight:600; }
+  p { margin:3px 0 0; }
+  .muted { color:var(--muted); }
+  .status { display:flex; gap:8px; align-items:center; color:var(--muted); white-space:nowrap; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#64748b; }
+  .status.live .dot { background:var(--green); box-shadow:0 0 10px #65e5ad55; }
+  .status.live { color:var(--green); }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:14px 18px; margin-bottom:12px; }
+  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  button,select,input { font:inherit; }
+  button,select { border:1px solid #3a4b60; border-radius:8px; background:#1d2b3d; color:var(--text); padding:9px 14px; }
+  button { cursor:pointer; font-weight:600; }
+  button.primary { background:var(--green); color:#09241a; border-color:var(--green); }
+  button:hover:not(:disabled),select:hover { filter:brightness(1.13); }
+  button:disabled { opacity:.42; cursor:default; }
+  button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--green); outline-offset:3px; }
+  .select-label { display:flex; align-items:center; gap:8px; color:var(--muted); }
+  .spacer { flex:1; }
+  .pitch-panel > summary { display:flex; justify-content:space-between; align-items:center; gap:12px; cursor:pointer; list-style:none; font-size:17px; font-weight:600; }
+  .pitch-panel > summary::-webkit-details-marker { display:none; }
+  .pitch-panel > summary:focus-visible { outline:2px solid var(--green); outline-offset:4px; border-radius:4px; }
+  .pitch-panel > summary .pitch-toggle { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; font-weight:500; }
+  .pitch-panel > summary .pitch-toggle::after { content:'\25BC'; font-size:10px; }
+  .pitch-panel[open] > summary .pitch-toggle::after { content:'\25B2'; }
+  .pitch-panel .when-open, .pitch-panel[open] .when-closed { display:none; }
+  .pitch-panel[open] .when-open { display:inline; }
+  .pitch-panel[open] > summary { margin-bottom:10px; }
+  .readouts { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; gap:16px; text-align:center; }
+  .readout-label { color:var(--muted); font-size:13px; }
+  .value { font-size:clamp(24px,5vw,42px); font-weight:650; font-variant-numeric:tabular-nums; line-height:1.2; margin:8px 0; letter-spacing:-.04em; white-space:nowrap; }
+  .value.note { font-size:clamp(45px,9vw,64px); margin:1px 0; }
+  .unit { font-size:.52em; font-weight:500; color:var(--muted); letter-spacing:0; }
+  .tuning { margin:10px auto 0; max-width:650px; }
+  .track { height:30px; position:relative; margin:0 12px; }
+  .track-line { position:absolute; left:0; right:0; top:14px; height:2px; background:#617185; }
+  .zone { position:absolute; left:45%; width:10%; height:26px; top:2px; background:#194638; border-radius:4px; }
+  .tick { position:absolute; top:8px; height:14px; width:1px; background:#718297; }
+  #needle { position:absolute; top:7px; left:50%; width:16px; height:16px; border-radius:50%; background:var(--amber); transform:translateX(-50%); transition:left 45ms linear; box-shadow:0 0 0 3px #131f2e; }
+  .scale { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin:2px 6px 0; font-variant-numeric:tabular-nums; }
+  .direction { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin:6px 0 0; }
+  #tuningText { text-align:center; margin-top:5px; font-weight:600; min-height:24px; }
+  .graph-head { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:9px; }
+  .graph-shell { background:#0b1521; border:1px solid #223347; border-radius:10px; overflow-x:hidden; overflow-y:auto; }
+  canvas { display:block; width:100%; }
+  .graph-footer { display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-top:10px; color:var(--muted); font-size:12px; }
+  .legend { display:inline-flex; align-items:center; gap:7px; }
+  .legend i { width:18px; height:3px; background:var(--green); border-radius:2px; }
+  #message { display:none; background:#382b1a; border:1px solid #705430; color:#ffdf9d; border-radius:9px; padding:11px 14px; margin-bottom:16px; }
+  .level { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; }
+  .level-track { width:74px; height:6px; background:#2d3d50; border-radius:4px; overflow:hidden; }
+  #levelBar { height:100%; width:0; background:var(--green); border-radius:4px; }
+  .settings { display:flex; flex-wrap:wrap; gap:16px; align-items:center; font-size:13px; color:var(--muted); }
+  .settings label { display:flex; align-items:center; gap:8px; }
+  input[type=range] { accent-color:var(--green); width:110px; }
+  .notation-controls { flex-basis:100%; border-top:1px solid var(--border); padding-top:11px; display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; }
+  #saControls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  #saControls[hidden], #mappingDetails[hidden] { display:none; }
+  #saFrequency { font-size:12px; color:var(--green); white-space:nowrap; }
+  #mappingDetails { flex-basis:100%; color:var(--muted); font-size:12px; }
+  #mappingDetails summary { cursor:pointer; width:fit-content; }
+  .mapping-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:5px; margin:10px 0 8px; }
+  .mapping-cell { padding:6px 2px; text-align:center; background:#0b1521; border:1px solid #293a4e; border-radius:6px; }
+  .mapping-cell strong { display:block; color:var(--text); font-size:14px; }
+  .mapping-cell.tonic strong { color:var(--green); }
+  .mapping-cell.tonic { border-color:#33795d; }
+  #noteName { min-height:2.7em; }
+  #note { white-space:normal; overflow-wrap:anywhere; }
+  footer { font-size:12px; color:var(--muted); padding:0 2px; }
+  @media(max-width:600px) {
+    main { padding:16px 12px; } .panel { padding:14px; } .readouts { gap:7px; }
+    .readout-label { font-size:11px; } .value { font-size:24px; } .value.note { font-size:46px; }
+    .spacer { display:none; } .graph-head { align-items:flex-start; }
+    .mapping-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .notation-controls, #saControls { gap:8px; }
+    #noteName { font-size:11px; }
+    .value.note { font-size:clamp(30px,9vw,46px); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Live Pitch Detector</h1><p class="muted">Sing, hum or play a note to see your pitch.</p></div>
+    <div id="status" class="status" role="status"><span class="dot"></span><span id="statusText">Microphone off</span></div>
+  </header>
+  <div id="message" role="alert"></div>
+  <section class="panel controls" aria-label="Microphone controls">
+    <button id="start" class="primary">Start microphone</button>
+    <button id="stop" disabled>Stop</button>
+    <div class="level"><span>Mic level</span><div class="level-track"><div id="levelBar"></div></div></div>
+    <div class="spacer"></div>
+    <div class="settings">
+      <label>Mic sensitivity <input id="sensitivity" type="range" min="0" max="100" value="50" aria-label="Microphone sensitivity" title="Move right to detect quieter sounds"></label>
+      <label class="select-label">A4 tuning <select id="reference"><option value="432">432 Hz</option><option value="440" selected>440 Hz</option><option value="442">442 Hz</option></select></label>
+    </div>
+    <div class="notation-controls" aria-label="Musical notation settings">
+      <label class="select-label">Notation
+        <select id="notation"><option value="hindustani" selected>Hindustani (Sargam)</option><option value="western">Western (C, C#...)</option></select>
+      </label>
+      <div id="saControls">
+        <label class="select-label">Sa = <select id="saNote" aria-label="Sa base note"></select></label>
+        <label class="select-label">Octave <select id="saOctave" aria-label="Sa base octave"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label>
+        <span id="saFrequency"></span>
+      </div>
+      <details id="mappingDetails">
+        <summary>Show all 12 swara mappings</summary>
+        <div id="mappingGrid" class="mapping-grid"></div>
+        <p>Lowercase re, ga, dha, ni = komal; Ma# = tivra Ma. The selected Sa is in Madhya saptak. This tuner uses equal-tempered semitone targets, an approximation of Hindustani intonation.</p>
+      </details>
+    </div>
+  </section>
+  <details class="panel pitch-panel" id="currentPitch" open>
+    <summary><span>Current pitch</span><span class="pitch-toggle"><span class="when-open">Collapse</span><span class="when-closed">Expand</span></span></summary>
+    <div class="readouts">
+      <div><div class="readout-label">Frequency</div><div class="value"><span id="frequency">--</span> <span class="unit">Hz</span></div><div class="readout-label">Target: <span id="target">--</span> Hz</div></div>
+      <div><div class="readout-label">Musical note</div><div id="note" class="value note">--</div><div id="noteName" class="readout-label">Waiting for input</div></div>
+      <div><div class="readout-label">Pitch accuracy</div><div class="value"><span id="cents">--</span> <span class="unit">¢</span></div><div class="readout-label">100 cents = 1 semitone</div></div>
+    </div>
+    <div class="tuning">
+      <div class="track" aria-hidden="true"><div class="zone"></div><div class="track-line"></div>
+        <div class="tick" style="left:0%"></div><div class="tick" style="left:25%"></div><div class="tick" style="left:50%"></div><div class="tick" style="left:75%"></div><div class="tick" style="left:100%"></div>
+        <div id="needle" hidden></div>
+      </div>
+      <div class="scale"><span>-50</span><span>-25</span><span>0</span><span>+25</span><span>+50</span></div>
+      <div class="direction"><span>Flat</span><span>In tune</span><span>Sharp</span></div>
+      <div id="tuningText" class="muted">Start the microphone to begin.</div>
+    </div>
+  </details>
+  <section class="panel" aria-label="Pitch history">
+    <div class="graph-head">
+      <div><h2>Pitch history</h2><p class="muted">Actual detected pitch over time</p></div>
+      <div class="controls">
+        <label class="select-label">History <select id="duration"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
+        <button id="clear">Clear graph</button>
+      </div>
+    </div>
+    <div class="graph-shell" id="graphShell"><canvas id="graph" aria-label="Scrolling musical pitch graph"></canvas></div>
+    <div class="graph-footer"><span class="legend"><i></i> Detected pitch</span><span id="graphLegend">Each horizontal line is a semitone. Gaps indicate no detected pitch.</span></div>
+  </section>
+  <footer>Audio is processed locally in your browser and is not recorded or uploaded. Pitch detection works best with one voice or instrument at a time.</footer>
+</main>
+<script>
+'use strict';
+
+// ------------------------ Configuration ------------------------
+const MIN_FREQ = 55;
+const MAX_FREQ = 1500;
+const ANALYSIS_MS = 50;
+const YIN_THRESHOLD = 0.17;
+const ANALYSIS_SECONDS = 0.09;
+// Graph layout: tune these two values (CSS pixels).
+// The default range is three octaves: Mandra Sa through the next Sa
+// above Taar Ni (36 semitone intervals, 37 horizontal lines).
+const GRAPH_HEIGHT_PX = 620;      // Visible history graph height, excluding heading/footer
+const GRAPH_SEMITONE_PX = 15;     // Vertical distance between adjacent semitones
+// If 36 * GRAPH_SEMITONE_PX + 55 exceeds the available height,
+// the graph scrolls vertically instead of compressing the notes.
+const MAX_HISTORY_SECONDS = 60;
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+// Semitone offsets relative to Sa. Case distinguishes komal and shuddha.
+const SWARAS = [
+  {name:'Sa',  full:'Sa'},
+  {name:'re',  full:'Komal Re'},
+  {name:'Re',  full:'Shuddha Re'},
+  {name:'ga',  full:'Komal Ga'},
+  {name:'Ga',  full:'Shuddha Ga'},
+  {name:'Ma',  full:'Shuddha Ma'},
+  {name:'Ma#', full:'Tivra Ma'},
+  {name:'Pa',  full:'Pa'},
+  {name:'dha', full:'Komal Dha'},
+  {name:'Dha', full:'Shuddha Dha'},
+  {name:'ni',  full:'Komal Ni'},
+  {name:'Ni',  full:'Shuddha Ni'}
+];
+const $ = id => document.getElementById(id);
+let referenceA = 440;
+let notation = 'hindustani';
+let saMidi = 49; // C#3, the default Madhya Sa
+const mod12 = n => ((n % 12) + 12) % 12;
+
+// ------------------------ Pitch detection ----------------------
+// Reduce the number of samples to roughly 22-24 kHz before running YIN.
+// A short moving average reduces high frequency energy before decimation.
+function prepareSamples(input, sampleRate) {
+  const factor = Math.max(1, Math.round(sampleRate / 22050));
+  const count = Math.floor(Math.min(input.length, Math.round(sampleRate * ANALYSIS_SECONDS)) / factor);
+  const output = new Float64Array(count);
+  const start = input.length - count * factor;
+  let mean = 0;
+  for (let i = 0; i < count; i++) {
+    let sum = 0;
+    for (let j = 0; j < factor; j++) sum += input[start + i * factor + j];
+    output[i] = sum / factor;
+    mean += output[i];
+  }
+  mean /= Math.max(1, count);
+  let power = 0;
+  for (let i = 0; i < count; i++) {
+    output[i] -= mean;
+    power += output[i] * output[i];
+  }
+  return { samples:output, sampleRate:sampleRate / factor, rms:Math.sqrt(power / Math.max(1,count)) };
+}
+
+// YIN: search for the first strong periodic minimum in the cumulative
+// mean normalized difference function, then interpolate the period.
+function detectPitch(samples, sampleRate, threshold = YIN_THRESHOLD) {
+  const minLag = Math.max(2, Math.floor(sampleRate / MAX_FREQ));
+  const maxLag = Math.min(Math.ceil(sampleRate / MIN_FREQ), Math.floor(samples.length / 2) - 2);
+  if (maxLag <= minLag) return null;
+  const width = samples.length - maxLag - 1;
+  const yin = new Float64Array(maxLag + 2);
+  yin[0] = 1;
+  let runningSum = 0;
+  for (let lag = 1; lag <= maxLag + 1; lag++) {
+    let difference = 0;
+    for (let i = 0; i < width; i++) {
+      const delta = samples[i] - samples[i + lag];
+      difference += delta * delta;
+    }
+    runningSum += difference;
+    yin[lag] = runningSum > 1e-12 ? difference * lag / runningSum : 1;
+  }
+  let lag = minLag;
+  while (lag <= maxLag && yin[lag] >= threshold) lag++;
+  if (lag > maxLag) return null;
+  while (lag < maxLag && yin[lag + 1] < yin[lag]) lag++;
+  const a = yin[lag - 1], b = yin[lag], c = yin[lag + 1];
+  const denominator = a - 2 * b + c;
+  const offset = denominator > 1e-12 ? Math.max(-1, Math.min(1, (a-c)/(2*denominator))) : 0;
+  const frequency = sampleRate / (lag + offset);
+  if (!Number.isFinite(frequency) || frequency < MIN_FREQ * 0.995 || frequency > MAX_FREQ * 1.005) return null;
+  return frequency;
+}
+
+function frequencyToMidi(frequency, a4 = referenceA) {
+  return 69 + 12 * Math.log2(frequency / a4);
+}
+function midiToName(midi) {
+  const n = Math.round(midi);
+  return NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n/12)-1);
+}
+function midiToSwara(midi, tonic = saMidi) {
+  const relative = Math.round(midi) - tonic;
+  const index = mod12(relative);
+  const octave = Math.floor(relative / 12);
+  const swara = SWARAS[index];
+  // Arrows refer to saptak relative to the chosen Madhya Sa.
+  const suffix = octave === 0 ? '' : (octave < 0 ? '\u2193' : '\u2191') + (Math.abs(octave)>1 ? Math.abs(octave) : '');
+  const register = octave === 0 ? 'Madhya' : octave === -1 ? 'Mandra' : octave === 1 ? 'Taar' : octave === -2 ? 'Ati Mandra' : octave === 2 ? 'Ati Taar' : `Saptak ${octave>0?'+':''}${octave}`;
+  return {name:swara.name, full:swara.full, label:swara.name+suffix, index, octave, register};
+}
+function displayNote(midi) {
+  return notation === 'hindustani' ? midiToSwara(midi).label : midiToName(midi);
+}
+function frequencyToNote(frequency, a4 = referenceA) {
+  const midi = frequencyToMidi(frequency, a4);
+  const nearest = Math.round(midi);
+  return { midi:nearest, name:midiToName(nearest), cents:100*(midi-nearest), target:a4*2**((nearest-69)/12) };
+}
+function refreshMapping() {
+  const western = notation === 'western';
+  $('saControls').hidden = western;
+  $('mappingDetails').hidden = western;
+  $('saFrequency').textContent = `Sa: ${midiToName(saMidi)} (${(referenceA*2**((saMidi-69)/12)).toFixed(2)} Hz)`;
+  $('mappingGrid').replaceChildren(...SWARAS.map((swara, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'mapping-cell' + (i===0 ? ' tonic' : '');
+    cell.title = swara.full;
+    const name = document.createElement('strong');
+    name.textContent = swara.name;
+    const westernNote = document.createElement('span');
+    westernNote.textContent = midiToName(saMidi+i);
+    cell.append(name, westernNote);
+    return cell;
+  }));
+  $('graphLegend').textContent = western
+    ? 'Each horizontal line is a semitone. Scroll vertically if the range expands. Gaps indicate no detected pitch.'
+    : 'Three octaves relative to Sa. \u2193 Mandra, no arrow Madhya, \u2191 Taar. Scroll vertically if the range expands. Gaps indicate silence.';
+}
+
+// ------------------------ Audio and application state -----------
+let audioContext = null, stream = null, analyser = null, source = null, audioBuffer = null;
+let running = false, starting = false, rafId = null;
+let lastAnalysis = -Infinity;
+let history = [], smooth = [];
+let graphMin = saMidi - 12, graphMax = saMidi + 24;
+let graphEnd = performance.now()/1000;
+let graphSeconds = Number($('duration').value);
+let lastFrequency = null;
+const graph = $('graph');
+const graphShell = $('graphShell');
+graphShell.style.height = `${GRAPH_HEIGHT_PX}px`;
+const ctx = graph.getContext('2d');
+
+// Keep all three saptaks in view by default. Expand if a detected pitch
+// falls outside them; the spacing is always fixed, even when expanded.
+function includeGraphPitch(frequency) {
+  if (frequency === null) return;
+  const midi = frequencyToMidi(frequency);
+  graphMin = Math.min(graphMin, Math.floor(midi));
+  graphMax = Math.max(graphMax, Math.ceil(midi));
+}
+function resetGraphRange() {
+  graphMin = saMidi - 12;
+  graphMax = saMidi + 24;
+  const cutoff = graphEnd - graphSeconds;
+  for (const point of history) {
+    if (point.time >= cutoff) includeGraphPitch(point.frequency);
+  }
+}
+
+
+function setStatus(text, live=false) {
+  $('statusText').textContent = text;
+  $('status').classList.toggle('live', live);
+}
+function showMessage(text='') {
+  $('message').textContent = text;
+  $('message').style.display = text ? 'block' : 'none';
+}
+function setButtons() {
+  $('start').disabled = running || starting;
+  $('stop').disabled = !running;
+}
+function updateReadouts(frequency) {
+  lastFrequency = frequency;
+  if (frequency === null) {
+    $('frequency').textContent = '--'; $('note').textContent = '--';
+    $('noteName').textContent = 'No clear pitch'; $('target').textContent = '--';
+    $('cents').textContent = '--'; $('note').style.color = ''; $('cents').style.color = '';
+    $('needle').hidden = true;
+    $('tuningText').style.color = 'var(--muted)';
+    $('tuningText').textContent = running ? 'Sing or hum a note.' : 'Microphone off.';
+    return;
+  }
+  const info = frequencyToNote(frequency);
+  const cents = info.cents;
+  const inTune = Math.abs(cents) <= 5;
+  const color = inTune ? 'var(--green)' : 'var(--amber)';
+  const signed = (cents >= 0 ? '+' : '') + cents.toFixed(1);
+  $('frequency').textContent = frequency.toFixed(2);
+  if (notation === 'hindustani') {
+    const swara = midiToSwara(info.midi);
+    $('note').textContent = swara.label;
+    $('noteName').textContent = `${swara.full} \u00b7 ${swara.register} \u00b7 ${info.name}`;
+  } else {
+    $('note').textContent = info.name;
+    $('noteName').textContent = info.name.replace(/^([A-G])(#?)(-?\d+)$/, (_,letter,sharp,octave)=>`${letter}${sharp?' sharp':''}, octave ${octave}`);
+  }
+  $('target').textContent = info.target.toFixed(2);
+  $('cents').textContent = signed;
+  $('note').style.color = color; $('cents').style.color = color;
+  $('needle').hidden = false;
+  $('needle').style.left = (50 + Math.max(-50,Math.min(50,cents))) + '%';
+  $('needle').style.background = color;
+  $('tuningText').style.color = color;
+  $('tuningText').textContent = inTune ? 'In tune' : (cents > 0 ? 'Sharp' : 'Flat');
+}
+function appendPitch(time, frequency) {
+  history.push({time, frequency});
+  const cutoff = time - MAX_HISTORY_SECONDS - 1;
+  while (history.length && history[0].time < cutoff) history.shift();
+  includeGraphPitch(frequency);
+}
+function analyze(now) {
+  analyser.getFloatTimeDomainData(audioBuffer);
+  const prepared = prepareSamples(audioBuffer, audioContext.sampleRate);
+  // At the default slider value, the minimum RMS is 0.003.
+  const silence = 0.003 * 10**((50 - Number($('sensitivity').value))/50);
+  const rms = prepared.rms;
+  const db = 20*Math.log10(Math.max(rms, 1e-6));
+  $('levelBar').style.width = Math.max(0, Math.min(100,(db+65)/65*100))+'%';
+  const frequency = rms >= silence ? detectPitch(prepared.samples, prepared.sampleRate) : null;
+  // Plot unsmoothed pitch, including fractional notes and vibrato.
+  appendPitch(now, frequency);
+  if (frequency === null) { smooth = []; updateReadouts(null); return; }
+  // Stabilize the numeric readout without delaying a substantial note change.
+  if (smooth.length && Math.abs(1200*Math.log2(frequency/smooth[smooth.length-1])) > 70) smooth = [];
+  smooth.push(frequency);
+  if (smooth.length > 3) smooth.shift();
+  const sorted = [...smooth].sort((a,b)=>a-b);
+  const middle = Math.floor(sorted.length/2);
+  const median = sorted.length%2 ? sorted[middle] : (sorted[middle-1]+sorted[middle])/2;
+  updateReadouts(median);
+}
+function frame(ms) {
+  if (!running) return;
+  graphEnd = ms/1000;
+  if (ms-lastAnalysis >= ANALYSIS_MS-1) {
+    lastAnalysis = ms;
+    analyze(graphEnd);
+  }
+  drawGraph();
+  rafId = requestAnimationFrame(frame);
+}
+async function startMicrophone() {
+  if (running || starting) return;
+  showMessage();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showMessage('Microphone access is unavailable on this page. Open it in a supported browser using localhost or HTTPS.');
+    return;
+  }
+  starting = true; setButtons(); setStatus('Requesting microphone...');
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Web Audio is not supported by this browser.');
+    audioContext = new AudioContextClass();
+    // Resume in the click handler to satisfy browser autoplay restrictions.
+    await audioContext.resume();
+    stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+    source = audioContext.createMediaStreamSource(stream);
+    analyser = audioContext.createAnalyser();
+    // Use enough samples for the latest 90 ms at the actual device rate.
+    analyser.fftSize = Math.max(2048,Math.min(32768,2**Math.ceil(Math.log2(audioContext.sampleRate*ANALYSIS_SECONDS))));
+    audioBuffer = new Float32Array(analyser.fftSize);
+    source.connect(analyser);
+    // No connection to the output: prevents microphone feedback.
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener('ended', () => { if (running) { stopMicrophone(); showMessage('The microphone was disconnected or access was revoked.'); } }, {once:true});
+    }
+    running = true;
+    smooth = []; lastAnalysis = -Infinity;
+    graphEnd = performance.now()/1000;
+    appendPitch(graphEnd, null);
+    updateReadouts(null); setStatus('Listening', true);
+    rafId = requestAnimationFrame(frame);
+  } catch (error) {
+    await releaseAudio();
+    setStatus('Microphone off');
+    updateReadouts(null);
+    const denied = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError';
+    showMessage(denied ? 'Microphone permission was denied. Allow microphone access in your browser and in macOS System Settings > Privacy & Security > Microphone, then try again.' : 'Could not start the microphone: ' + (error.message || error.name));
+  } finally { starting = false; setButtons(); }
+}
+async function releaseAudio() {
+  if (source) source.disconnect();
+  if (analyser) analyser.disconnect();
+  if (stream) stream.getTracks().forEach(track=>track.stop());
+  const oldContext = audioContext;
+  audioContext = null; stream = null; source = null; analyser = null; audioBuffer = null;
+  if (oldContext && oldContext.state !== 'closed') { try { await oldContext.close(); } catch (_) {} }
+}
+function stopMicrophone() {
+  if (!running) return;
+  running = false;
+  if (rafId !== null) cancelAnimationFrame(rafId);
+  rafId = null;
+  graphEnd = performance.now()/1000;
+  appendPitch(graphEnd,null);
+  smooth = []; updateReadouts(null); $('levelBar').style.width = '0%';
+  setStatus('Microphone off'); setButtons();
+  releaseAudio(); drawGraph();
+}
+
+// ------------------------ Canvas graph --------------------------
+function drawGraph() {
+  // The viewport height and line spacing are independent. If more lines
+  // are needed, grow the canvas inside its fixed-height scrollable shell.
+  const axisPadding = 55; // 17px above + 38px below the plotted range
+  const plotHeight = (graphMax-graphMin) * GRAPH_SEMITONE_PX;
+  const canvasHeight = Math.max(graphShell.clientHeight, plotHeight + axisPadding);
+  const cssHeight = `${canvasHeight}px`;
+  if (graph.style.height !== cssHeight) graph.style.height = cssHeight;
+  const bounds = graph.getBoundingClientRect();
+  const w = bounds.width, h = bounds.height;
+  if (w < 10 || h < 10) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const pw = Math.round(w*dpr), ph = Math.round(h*dpr);
+  if (graph.width !== pw || graph.height !== ph) { graph.width=pw; graph.height=ph; }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  // Center the plot if the viewport is taller than the requested spacing.
+  const left=notation==='hindustani'?65:48, right=w-18;
+  const top = 17 + Math.max(0, (h-plotHeight-axisPadding)/2);
+  const bottom = top + plotHeight;
+  if (right<=left || bottom<=top) return;
+  const y = midi => top + (graphMax-midi)*GRAPH_SEMITONE_PX;
+  const x = time => right+(time-graphEnd)/graphSeconds*(right-left);
+  ctx.font=(notation==='hindustani'?'13px':'13px')+' -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.textBaseline='middle'; ctx.lineWidth=1;
+  const labelEvery = Math.max(1,Math.ceil(16*(graphMax-graphMin)/(bottom-top)));
+  for (let midi=graphMin; midi<=graphMax; midi++) {
+    const yy=y(midi), offset=mod12(midi-(notation==='hindustani'?saMidi:0));
+    const isTonic=offset===0;
+    ctx.strokeStyle=isTonic?(notation==='hindustani'?'#39896b':'#496177'):'#253648';
+    ctx.setLineDash(isTonic?[]:[3,4]);
+    ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
+    if (isTonic || (offset%labelEvery===0 && offset>=labelEvery && offset<=12-labelEvery)) {
+      ctx.fillStyle=isTonic?(notation==='hindustani'?'#65e5ad':'#dbe8f5'):'#97aabe';
+      ctx.textAlign='right';ctx.fillText(displayNote(midi),left-8,yy);
+    }
+  }
+  ctx.setLineDash([]);
+  const step=graphSeconds<=10? (graphSeconds===5?1:2) : graphSeconds<=30?5:10;
+  for (let seconds=0; seconds<=graphSeconds; seconds+=step) {
+    const xx=right-seconds/graphSeconds*(right-left);
+    ctx.strokeStyle='#2b3b4d';ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();
+    ctx.fillStyle='#97aabe';ctx.textAlign='center';ctx.fillText(seconds===0?'Now':`-${seconds}s`,xx,bottom+17);
+  }
+  ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+  ctx.strokeStyle='#65e5ad';ctx.fillStyle='#65e5ad';ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.beginPath();
+  let previous=null, newest=null;
+  const cutoff=graphEnd-graphSeconds;
+  for (const point of history) {
+    if (point.time < cutoff-0.2 || point.time>graphEnd) continue;
+    if (point.frequency===null) { previous=null; continue; }
+    const px=x(point.time),py=y(frequencyToMidi(point.frequency));
+    if (!previous || point.time-previous.time > ANALYSIS_MS/1000*3.5) { ctx.moveTo(px,py);ctx.lineTo(px+0.01,py); }
+    else ctx.lineTo(px,py);
+    previous=point; newest={x:px,y:py,time:point.time};
+  }
+  ctx.stroke();
+  if (newest && newest.time>=cutoff) {ctx.beginPath();ctx.arc(newest.x,newest.y,3,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+  if (!history.some(p=>p.frequency!==null && p.time>=cutoff && p.time<=graphEnd)) {
+    ctx.fillStyle='#8498ae';ctx.textAlign='center';ctx.font='13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText(running?'Waiting for a clear pitch...':'Pitch history will appear here',(left+right)/2,(top+bottom)/2);
+  }
+}
+function clearGraph() {
+  history=[];
+  graphEnd=performance.now()/1000;
+  resetGraphRange();graphShell.scrollTop=0;drawGraph();
+}
+$('start').addEventListener('click',startMicrophone);
+$('stop').addEventListener('click',stopMicrophone);
+$('clear').addEventListener('click',clearGraph);
+$('duration').addEventListener('change',()=>{graphSeconds=Number($('duration').value);resetGraphRange();drawGraph();});
+$('currentPitch').addEventListener('toggle', drawGraph);
+// Populate all 12 possible tonic pitch classes. No external dependencies.
+for (const [index, name] of NOTE_NAMES.entries()) {
+  const option = document.createElement('option');
+  option.value = String(index); option.textContent = name;
+  $('saNote').append(option);
+}
+$('saNote').value = '1';
+function changeNotation() {
+  notation = $('notation').value;
+  const newSa = (Number($('saOctave').value)+1)*12 + Number($('saNote').value);
+  if (newSa !== saMidi) {
+    saMidi = newSa;
+    resetGraphRange();
+    graphShell.scrollTop=0;
+  }
+  refreshMapping();
+  if (lastFrequency !== null) updateReadouts(lastFrequency);
+  drawGraph();
+}
+for (const id of ['notation','saNote','saOctave']) $(id).addEventListener('change',changeNotation);
+$('reference').addEventListener('change',()=>{
+  referenceA=Number($('reference').value);resetGraphRange();
+  refreshMapping();if(lastFrequency!==null) updateReadouts(lastFrequency);drawGraph();
+});
+if (window.ResizeObserver) new ResizeObserver(drawGraph).observe(graphShell);
+else window.addEventListener('resize',drawGraph);
+window.addEventListener('pagehide',()=>{if(running)stopMicrophone();});
+refreshMapping();drawGraph();
+</script>
+</body>
+</html>
