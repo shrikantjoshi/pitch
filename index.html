@@ -89,6 +89,14 @@
     .value.note { font-size:clamp(30px,9vw,46px); }
   }
 </style>
+<meta name="theme-color" content="#0c1420">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sargam Pitch">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 </head>
 <body>
 <main>
@@ -570,6 +578,17 @@ if (window.ResizeObserver) new ResizeObserver(drawGraph).observe(graphShell);
 else window.addEventListener('resize',drawGraph);
 window.addEventListener('pagehide',()=>{if(running)stopMicrophone();});
 refreshMapping();drawGraph();
+</script>
+<script>
+// Optional PWA support. The pitch detector also works without a service worker.
+// Service workers require HTTPS or a trusted localhost development origin.
+if ('serviceWorker' in navigator && window.isSecureContext &&
+    (location.protocol === 'https:' || location.protocol === 'http:')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js', {scope: './'})
+      .catch(error => console.warn('Offline setup unavailable:', error));
+  });
+}
 </script>
 </body>
 </html>
