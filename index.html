@@ -120,7 +120,11 @@
   .settings-body .settings { gap:12px 16px; }
   .settings-body .notation-controls { margin-top:14px; padding-top:14px; }
   .settings-body .mapping-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
-  .history-settings { margin-top:16px; padding-top:14px; border-top:1px solid var(--border); }
+  .history-settings, .octave-settings { margin-top:16px; padding-top:14px; border-top:1px solid var(--border); }
+  .octave-settings input[type=checkbox] { accent-color:var(--green); width:17px; height:17px; margin:0; }
+  .octave-settings .settings { align-items:center; }
+  .octave-settings p { font-size:12px; color:var(--muted); margin-top:8px; }
+  .octave-settings select:disabled { opacity:.45; }
   .history-settings p,.settings-note { font-size:12px; line-height:1.5; margin-top:12px; color:var(--muted); }
   .settings-note { padding-top:12px; border-top:1px solid var(--border); }
   @media(max-width:600px) {
@@ -274,6 +278,14 @@
       </details>
     </div>
 
+      <div class="octave-settings">
+        <h3>Pitch stability</h3>
+        <div class="settings">
+          <label><input id="octaveCorrection" type="checkbox" checked> Octave error correction</label>
+          <label class="select-label">Strength <select id="octaveStrength" aria-describedby="octaveHelp"><option value="light">Light</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></label>
+        </div>
+        <p id="octaveHelp">Reduce brief false octave jumps without smoothing normal pitch variations.</p>
+      </div>
       <div class="history-settings">
         <h3>Pitch history</h3>
         <div class="controls"><label class="select-label">History <select id="duration"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label><button id="clear">Clear graph</button></div>
@@ -290,7 +302,7 @@
       <p class="about-version" id="appVersion">Reading build version…</p>
       <p class="about-description">A real-time singing practice tool for Hindustani and Western music, with a customizable Sa, live tuning and a three-octave pitch history.</p>
       <div class="about-details">
-        <p>Pitch detection: YIN algorithm (de Cheveign&eacute; and Kawahara, 2002).</p>
+        <p>Pitch detection: YIN algorithm (de Cheveign&eacute; and Kawahara, 2002), with optional octave error correction.</p>
         <p>Microphone audio is processed on your device, never recorded or uploaded.</p>
         <p>Works offline after the app has been cached.</p>
       </div>
@@ -312,6 +324,23 @@ const MAX_FREQ = 1500;
 const ANALYSIS_MS = 50;
 const YIN_THRESHOLD = 0.17;
 const ANALYSIS_SECONDS = 0.09;
+// Octave correction: inspect jumps close to +/-1200 cents, not ordinary
+// note changes. Confirmation is measured in elapsed time, not frame count.
+const OCTAVE_CORRECTION_ENABLED = true;
+const OCTAVE_DEFAULT_STRENGTH = 'medium';
+const OCTAVE_TOLERANCE_CENTS = 100;
+const OCTAVE_CONFIRM_MS = 120;       // Medium
+const OCTAVE_CONFIRM_LIGHT_MS = 60;
+const OCTAVE_CONFIRM_STRONG_MS = 200;
+const OCTAVE_RESET_SILENCE_MS = 150;
+// An alternative period must be supported by a local YIN minimum.
+const OCTAVE_ALT_MAX_YIN = 0.25;
+const OCTAVE_ALT_MAX_DELTA = 0.12;
+const OCTAVE_CONFIRMATIONS = {
+  light: OCTAVE_CONFIRM_LIGHT_MS,
+  medium: OCTAVE_CONFIRM_MS,
+  strong: OCTAVE_CONFIRM_STRONG_MS
+};
 // Graph layout in CSS pixels. Zero means automatic, based on device size.
 // A positive height caps the graph viewport at that height (never beyond
 // the available screen). A positive semitone spacing forces that spacing.
@@ -362,6 +391,30 @@ function saveNotationPreferences() {
   catch (_) {}
 }
 const mod12 = n => ((n % 12) + 12) % 12;
+const centsBetween = (a,b) => 1200 * Math.log2(a/b);
+const OCTAVE_STORAGE_KEY = 'sargam-pitch:octave:v1:' + location.pathname.replace(/index\.html$/, '');
+let octaveCorrectionEnabled = OCTAVE_CORRECTION_ENABLED;
+let octaveStrength = OCTAVE_DEFAULT_STRENGTH;
+try {
+  const saved = JSON.parse(localStorage.getItem(OCTAVE_STORAGE_KEY));
+  if (saved && typeof saved.enabled === 'boolean') octaveCorrectionEnabled = saved.enabled;
+  if (saved && Object.hasOwn(OCTAVE_CONFIRMATIONS,saved.strength)) octaveStrength = saved.strength;
+} catch (_) {}
+function octaveConfirmationMs() {
+  return octaveCorrectionEnabled ? OCTAVE_CONFIRMATIONS[octaveStrength] : 0;
+}
+function syncOctaveSettings() {
+  $('octaveCorrection').checked = octaveCorrectionEnabled;
+  $('octaveStrength').value = octaveStrength;
+  $('octaveStrength').disabled = !octaveCorrectionEnabled;
+  $('octaveHelp').textContent = octaveCorrectionEnabled
+    ? `A new octave must persist for about ${octaveConfirmationMs()} ms. Brief jumps are corrected if YIN supports the previous octave; otherwise they appear as gaps. Normal pitch movements are preserved.`
+    : 'Raw YIN pitch history; no octave correction. The Tuner still uses its original light smoothing.';
+}
+function saveOctavePreferences() {
+  try { localStorage.setItem(OCTAVE_STORAGE_KEY, JSON.stringify({enabled:octaveCorrectionEnabled,strength:octaveStrength})); }
+  catch (_) {}
+}
 
 // ------------------------ Pitch detection ----------------------
 // Reduce the number of samples to roughly 22-24 kHz before running YIN.
@@ -389,7 +442,7 @@ function prepareSamples(input, sampleRate) {
 
 // YIN: search for the first strong periodic minimum in the cumulative
 // mean normalized difference function, then interpolate the period.
-function detectPitch(samples, sampleRate, threshold = YIN_THRESHOLD) {
+function detectPitchDetails(samples, sampleRate, threshold = YIN_THRESHOLD, collectAlternatives = true) {
   const minLag = Math.max(2, Math.floor(sampleRate / MAX_FREQ));
   const maxLag = Math.min(Math.ceil(sampleRate / MIN_FREQ), Math.floor(samples.length / 2) - 2);
   if (maxLag <= minLag) return null;
@@ -410,12 +463,96 @@ function detectPitch(samples, sampleRate, threshold = YIN_THRESHOLD) {
   while (lag <= maxLag && yin[lag] >= threshold) lag++;
   if (lag > maxLag) return null;
   while (lag < maxLag && yin[lag + 1] < yin[lag]) lag++;
-  const a = yin[lag - 1], b = yin[lag], c = yin[lag + 1];
-  const denominator = a - 2 * b + c;
-  const offset = denominator > 1e-12 ? Math.max(-1, Math.min(1, (a-c)/(2*denominator))) : 0;
-  const frequency = sampleRate / (lag + offset);
-  if (!Number.isFinite(frequency) || frequency < MIN_FREQ * 0.995 || frequency > MAX_FREQ * 1.005) return null;
-  return frequency;
+  function candidateAt(lag) {
+    const a = yin[lag - 1], b = yin[lag], c = yin[lag + 1];
+    const denominator = a - 2 * b + c;
+    const offset = denominator > 1e-12 ? Math.max(-1, Math.min(1, (a-c)/(2*denominator))) : 0;
+    const frequency = sampleRate / (lag + offset);
+    if (!Number.isFinite(frequency) || frequency < MIN_FREQ * 0.995 || frequency > MAX_FREQ * 1.005) return null;
+    return {frequency, mismatch:b};
+  }
+  const primary = candidateAt(lag);
+  if (!primary) return null;
+  const candidates = [];
+  if (collectAlternatives) {
+    // Reuse the already computed YIN curve; no second pitch analysis pass.
+    const limit = Math.min(OCTAVE_ALT_MAX_YIN, primary.mismatch + OCTAVE_ALT_MAX_DELTA);
+    for (let i = minLag; i <= maxLag; i++) {
+      if (i === lag || yin[i] > limit || yin[i] > yin[i-1] || yin[i] > yin[i+1]) continue;
+      const alt = candidateAt(i);
+      if (alt) candidates.push(alt);
+    }
+  }
+  return {...primary, candidates};
+}
+// Original single-frame YIN result, useful when octave correction is off.
+function detectPitch(samples, sampleRate, threshold = YIN_THRESHOLD) {
+  return detectPitchDetails(samples,sampleRate,threshold,false)?.frequency ?? null;
+}
+
+// Targeted octave tracking. Mutate only the few provisional history points
+// belonging to a pending octave change, so a confirmed jump is backdated.
+// Every plotted value comes from a YIN candidate, never a fabricated average.
+class OctaveTracker {
+  constructor() { this.reset(); }
+  reset() {
+    this.anchor = null;
+    this.lastVoicedMs = -Infinity;
+    this.pending = null;
+  }
+  process(detection, point, confirmMs) {
+    const nowMs = point.time * 1000;
+    const raw = detection?.frequency ?? null;
+    point.frequency = raw;
+    const revised = [];
+    if (!confirmMs) { this.reset(); return revised; }
+    // Reset across silence, long frame gaps, interruptions and new phrases.
+    const resetMs = Math.max(OCTAVE_RESET_SILENCE_MS, 2.5 * ANALYSIS_MS);
+    if (nowMs - this.lastVoicedMs >= resetMs) this.reset();
+    if (raw === null) { this.pending = null; return revised; }
+    this.lastVoicedMs = nowMs;
+    const jump = this.anchor === null ? 0 : centsBetween(raw,this.anchor);
+    const suspicious = Math.abs(Math.abs(jump)-1200) <= OCTAVE_TOLERANCE_CENTS;
+    if (!suspicious) {
+      this.anchor = raw;
+      this.pending = null;
+      return revised;
+    }
+    const direction = Math.sign(jump);
+    // Track a consecutive run of octave-shifted raw readings. Never lock
+    // the singer into a particular octave indefinitely.
+    if (!this.pending || this.pending.direction !== direction) {
+      this.pending = {direction, since:nowMs, points:[]};
+    }
+    const pending = this.pending;
+    if (nowMs - pending.since >= confirmMs - 1e-6) {
+      // The new octave persisted: restore its original YIN readings to
+      // their original timestamps, including any temporary gaps.
+      for (const entry of pending.points) {
+        entry.point.frequency = entry.raw;
+        revised.push(entry.point);
+      }
+      this.anchor = raw;
+      this.pending = null;
+      return revised;
+    }
+    // While waiting for confirmation, choose a real alternative minimum
+    // close to both the previous accepted pitch and the octave-folded raw
+    // pitch. If the waveform does not support it, use a gap instead.
+    const folded = raw / Math.pow(2,direction);
+    let best = null, bestCost = Infinity;
+    for (const candidate of detection.candidates) {
+      const foldedDistance = Math.abs(centsBetween(candidate.frequency,folded));
+      const anchorDistance = Math.abs(centsBetween(candidate.frequency,this.anchor));
+      if (foldedDistance > OCTAVE_TOLERANCE_CENTS || anchorDistance > 2*OCTAVE_TOLERANCE_CENTS) continue;
+      const cost = candidate.mismatch + 0.001*(foldedDistance + anchorDistance);
+      if (cost < bestCost) { best = candidate; bestCost = cost; }
+    }
+    point.frequency = best?.frequency ?? null;
+    if (best) this.anchor = best.frequency;
+    pending.points.push({point,raw});
+    return revised;
+  }
 }
 
 function frequencyToMidi(frequency, a4 = referenceA) {
@@ -462,7 +599,7 @@ function refreshMapping() {
   updateGraphSummary();
   $('graphLegend').textContent = western
     ? 'Each horizontal line is a semitone. Scroll vertically if the range expands. Gaps indicate no detected pitch.'
-    : 'Three octaves relative to Sa. \u2193 Mandra, no arrow Madhya, \u2191 Taar. Sa: solid green. Shuddha: blue-gray, longer dashes. Komal and tivra: darker, shorter dashes. Scroll vertically if the range expands. Gaps indicate silence.';
+    : 'Three octaves relative to Sa. \u2193 Mandra, no arrow Madhya, \u2191 Taar. Sa: solid green. Shuddha: blue-gray, longer dashes. Komal and tivra: darker, shorter dashes. Scroll vertically if the range expands. Gaps indicate silence or uncertain pitch.';
 }
 
 // ------------------------ Audio and application state -----------
@@ -470,6 +607,7 @@ let audioContext = null, stream = null, analyser = null, source = null, audioBuf
 let running = false, starting = false, rafId = null;
 let lastAnalysis = -Infinity;
 let history = [], smooth = [];
+const octaveTracker = new OctaveTracker();
 let graphMin = saMidi - 12, graphMax = saMidi + 24;
 let graphEnd = performance.now()/1000;
 let graphSeconds = Number($('duration').value);
@@ -554,10 +692,12 @@ function updateReadouts(frequency) {
   $('tuningText').textContent = inTune ? 'In tune' : (cents > 0 ? 'Sharp' : 'Flat');
 }
 function appendPitch(time, frequency) {
-  history.push({time, frequency});
+  const point = {time, frequency};
+  history.push(point);
   const cutoff = time - MAX_HISTORY_SECONDS - 1;
   while (history.length && history[0].time < cutoff) history.shift();
   includeGraphPitch(frequency);
+  return point;
 }
 function analyze(now) {
   analyser.getFloatTimeDomainData(audioBuffer);
@@ -567,9 +707,14 @@ function analyze(now) {
   const rms = prepared.rms;
   const db = 20*Math.log10(Math.max(rms, 1e-6));
   $('levelBar').style.width = Math.max(0, Math.min(100,(db+65)/65*100))+'%';
-  const frequency = rms >= silence ? detectPitch(prepared.samples, prepared.sampleRate) : null;
-  // Plot unsmoothed pitch, including fractional notes and vibrato.
-  appendPitch(now, frequency);
+  const detection = rms >= silence ? detectPitchDetails(prepared.samples, prepared.sampleRate, YIN_THRESHOLD, octaveCorrectionEnabled) : null;
+  // Correct only suspicious octave changes; retain ordinary fractional
+  // pitch values, vibrato and meend without additional graph smoothing.
+  const point = appendPitch(now, null);
+  const revised = octaveTracker.process(detection, point, octaveConfirmationMs());
+  for (const oldPoint of revised) includeGraphPitch(oldPoint.frequency);
+  const frequency = point.frequency;
+  includeGraphPitch(frequency);
   if (frequency === null) { smooth = []; updateReadouts(null); return; }
   // Stabilize the numeric readout without delaying a substantial note change.
   if (smooth.length && Math.abs(1200*Math.log2(frequency/smooth[smooth.length-1])) > 70) smooth = [];
@@ -616,7 +761,7 @@ async function startMicrophone() {
       track.addEventListener('ended', () => { if (running) { stopMicrophone(); showMessage('The microphone was disconnected or access was revoked.'); } }, {once:true});
     }
     running = true;
-    smooth = []; lastAnalysis = -Infinity;
+    octaveTracker.reset(); smooth = []; lastAnalysis = -Infinity;
     graphEnd = performance.now()/1000;
     appendPitch(graphEnd, null);
     updateReadouts(null); setStatus('Listening', true);
@@ -644,7 +789,7 @@ function stopMicrophone() {
   rafId = null;
   graphEnd = performance.now()/1000;
   appendPitch(graphEnd,null);
-  smooth = []; updateReadouts(null); $('levelBar').style.width = '0%';
+  octaveTracker.reset(); smooth = []; updateReadouts(null); $('levelBar').style.width = '0%';
   setStatus('Microphone off'); setButtons();
   releaseAudio(); drawGraph();
 }
@@ -724,12 +869,22 @@ function drawGraph() {
 }
 function clearGraph() {
   history=[];
+  octaveTracker.reset(); smooth=[];
   graphEnd=performance.now()/1000;
   resetGraphRange();graphShell.scrollTop=0;drawGraph();
 }
 $('start').addEventListener('click',startMicrophone);
 $('stop').addEventListener('click',stopMicrophone);
 $('clear').addEventListener('click',clearGraph);
+syncOctaveSettings();
+function changeOctaveSettings() {
+  octaveCorrectionEnabled = $('octaveCorrection').checked;
+  octaveStrength = $('octaveStrength').value;
+  octaveTracker.reset(); smooth=[];
+  syncOctaveSettings(); saveOctavePreferences();
+}
+$('octaveCorrection').addEventListener('change',changeOctaveSettings);
+$('octaveStrength').addEventListener('change',changeOctaveSettings);
 $('duration').addEventListener('change',()=>{graphSeconds=Number($('duration').value);resetGraphRange();updateGraphSummary();drawGraph();});
 $('togglePitch').addEventListener('click',()=>{
   const panel = $('currentPitch');
