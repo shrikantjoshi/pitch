@@ -1,7 +1,7 @@
 // Sargam Pitch Detector
 // Increment ONLY this value for every release.
 
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `sargam-pitch:${SCOPE}:`;
