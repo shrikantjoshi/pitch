@@ -191,6 +191,11 @@
   #aboutAvailableVersion { color:var(--green); font-weight:600; }
   .about-updates .update-actions { justify-content:center; flex-wrap:wrap; }
 
+  /* Icon-only Settings control; retain an accessible label and touch target. */
+  #openSettings { flex:0 0 auto; width:38px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  #openSettings .gear { display:block; width:20px; height:20px; }
+  @media(max-width:600px) { #openSettings { width:44px; } }
+
 </style>
 <meta name="theme-color" content="#0c1420">
 <meta name="mobile-web-app-capable" content="yes">
@@ -207,8 +212,8 @@
     <div class="toolbar-buttons">
       <button id="start" class="primary" aria-label="Start microphone">Start</button>
       <button id="stop" disabled aria-label="Stop microphone">Stop</button>
-      <button id="togglePitch" aria-expanded="false" aria-controls="currentPitch"><span>Current pitch</span><span class="chevron" aria-hidden="true"></span></button>
-      <button id="openSettings" aria-haspopup="dialog" aria-controls="panel-settings"><span class="gear" aria-hidden="true">&#9881;</span> Settings</button>
+      <button id="togglePitch" aria-expanded="false" aria-controls="currentPitch"><span>Tuner</span><span class="chevron" aria-hidden="true"></span></button>
+      <button id="openSettings" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="panel-settings"><svg class="gear" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 0 1-4 0v-.08A1.7 1.7 0 0 0 8.97 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 0 1 0-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 10 3.04V3a2 2 0 0 1 4 0v.08A1.7 1.7 0 0 0 15.03 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.88A1.7 1.7 0 0 0 20.96 10H21a2 2 0 0 1 0 4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg></button>
       <button id="openAbout" type="button" aria-label="About Sargam Pitch Detector" title="About" aria-haspopup="dialog" aria-controls="panel-about">?<span id="updateBadge" aria-hidden="true" hidden></span></button>
     </div>
     <div class="toolbar-meta">
@@ -222,7 +227,7 @@
     <div class="update-actions"><button id="laterUpdate" type="button">Later</button><button id="updateNow" class="primary" type="button">Update now</button></div>
   </aside>
   <div id="message" role="alert"></div>
-  <section class="panel pitch-panel" id="currentPitch" aria-label="Current pitch" hidden>
+  <section class="panel pitch-panel" id="currentPitch" aria-label="Tuner" hidden>
     <div class="readouts">
       <div><div class="readout-label">Frequency</div><div class="value"><span id="frequency">--</span> <span class="unit">Hz</span></div><div class="readout-label">Target: <span id="target">--</span> Hz</div></div>
       <div><div class="readout-label">Musical note</div><div id="note" class="value note">--</div><div id="noteName" class="readout-label">Waiting for input</div></div>
