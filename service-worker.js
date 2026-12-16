@@ -1,134 +1,128 @@
-// Sargam Pitch Detector: local/offline app shell.
-// Increase CACHE_VERSION whenever the deployed app changes.
+// Sargam Pitch Detector
+// Increment ONLY this value for every release.
 
-const CACHE_VERSION = 'v3';
+const APP_VERSION = '6';
+
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `sargam-pitch:${SCOPE}:`;
-const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
+const CACHE_NAME = `${CACHE_PREFIX}v${APP_VERSION}`;
 
 const INDEX_URL = new URL('index.html', SCOPE).href;
 
 const APP_URLS = [
-  INDEX_URL,
-  ...['manifest.json', 'icon-192.png', 'icon-512.png']
-    .map(path => new URL(path, SCOPE).href)
+    INDEX_URL,
+    ...['manifest.json', 'icon-192.png', 'icon-512.png']
+        .map(path => new URL(path, SCOPE).href)
 ];
 
-// Install service worker and cache application files.
+const ENTRY_PATHS = new Set([
+    new URL(SCOPE).pathname,
+    new URL(INDEX_URL).pathname
+]);
+
+
+// -------------------------------------------
+// Install and cache the new application build
+// -------------------------------------------
 
 self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE_NAME);
 
-    await cache.addAll(
-      APP_URLS.map(url =>
-        new Request(url, {cache: 'reload'})
-      )
-    );
+        // Bypass the HTTP cache when downloading a new build.
+        await cache.addAll(
+            APP_URLS.map(url =>
+                new Request(url, {cache: 'reload'})
+            )
+        );
 
-    // Allow existing singing sessions to finish before
-    // activating a new service worker.
-  })());
+        // Wait for explicit approval or for the
+        // old clients to close.
+    })());
 });
 
-// Remove older application caches.
+
+// -------------------------------------------
+// Activate and remove old caches
+// -------------------------------------------
 
 self.addEventListener('activate', event => {
-  event.waitUntil((async () => {
-    const names = await caches.keys();
+    event.waitUntil((async () => {
+        const names = await caches.keys();
 
-    await Promise.all(
-      names
-        .filter(name =>
-          name.startsWith(CACHE_PREFIX) &&
-          name !== CACHE_NAME
-        )
-        .map(name => caches.delete(name))
-    );
+        await Promise.all(
+            names
+                .filter(name =>
+                    name.startsWith(CACHE_PREFIX) &&
+                    name !== CACHE_NAME
+                )
+                .map(name => caches.delete(name))
+        );
 
-    await self.clients.claim();
-  })());
+        await self.clients.claim();
+    })());
 });
 
-// Handle network requests and offline operation.
+
+// -------------------------------------------
+// Communication with index.html
+// -------------------------------------------
+
+self.addEventListener('message', event => {
+
+    // Return the version of this service worker.
+    if (event.data?.type === 'GET_VERSION') {
+        event.ports[0]?.postMessage({
+            version: APP_VERSION
+        });
+    }
+
+    // Activate the waiting service worker when
+    // the user clicks Update now.
+    else if (event.data?.type === 'SKIP_WAITING') {
+        event.waitUntil(self.skipWaiting());
+    }
+});
+
+
+// -------------------------------------------
+// Cache-first request handling
+// -------------------------------------------
 
 self.addEventListener('fetch', event => {
-  const request = event.request;
+    const request = event.request;
 
-  if (request.method !== 'GET') return;
+    if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
+    const url = new URL(request.url);
 
-  if (url.origin !== self.location.origin) return;
+    if (url.origin !== self.location.origin) return;
 
-  // Network first for the main HTML page.
-  // Fall back to the cached version when offline.
+    // Serve HTML from this worker's versioned cache,
+    // including directory URLs and query strings.
+    // Do not mix newer network HTML with this build.
 
-  if (
-    request.mode === 'navigate' &&
-    (
-      url.pathname === new URL(SCOPE).pathname ||
-      url.pathname === new URL(INDEX_URL).pathname
-    )
-  ) {
+    const key =
+        request.mode === 'navigate' &&
+        ENTRY_PATHS.has(url.pathname)
+            ? INDEX_URL
+            : APP_URLS.includes(url.href)
+                ? url.href
+                : null;
+
+    if (!key) return;
+
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(key);
 
-      try {
-        const response = await fetch(request);
+        if (cached) return cached;
 
-        if (
-          response.ok &&
-          response.type === 'basic' &&
-          !response.redirected
-        ) {
-          await cache.put(
-            INDEX_URL,
-            response.clone()
-          ).catch(() => {});
-        }
+        // Cache storage can be evicted.
+        // Allow recovery online but never write
+        // potentially newer files into an older
+        // build's versioned cache.
 
-        if (response.ok) return response;
-
-        if (response.status < 500) return response;
-
-        return (
-          await cache.match(INDEX_URL)
-        ) || response;
-
-      } catch (error) {
-        return (
-          await cache.match(INDEX_URL)
-        ) || Response.error();
-      }
+        return fetch(request);
     })());
-
-    return;
-  }
-
-  // Cache-first strategy for known static assets.
-
-  if (APP_URLS.includes(url.href)) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(request);
-
-      if (cached) return cached;
-
-      const response = await fetch(request);
-
-      if (
-        response.ok &&
-        response.type === 'basic' &&
-        !response.redirected
-      ) {
-        await cache.put(
-          request,
-          response.clone()
-        ).catch(() => {});
-      }
-
-      return response;
-    })());
-  }
 });
